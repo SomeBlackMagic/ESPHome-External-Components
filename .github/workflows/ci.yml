@@ -14,7 +14,7 @@ jobs:
       fail-fast: false
       matrix:
         file:
-          - examples/example_sensor.yaml
+          - examples/tuya_ewelink_wifi_computer_power_reset_switch_usb.yaml
     steps:
       - uses: actions/checkout@v4
 
