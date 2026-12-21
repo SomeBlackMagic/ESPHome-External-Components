@@ -1,0 +1,24 @@
+esphome:
+  name: example-sensor
+
+esp32:
+  board: esp32dev
+  framework:
+    type: esp-idf
+
+logger:
+
+external_components:
+  # Local path for development. To use from GitHub instead:
+  # - source: github://SomeBlackMagic/ESPHome-External-Components@master
+  #   components: [example_sensor]
+  - source:
+      type: local
+      path: ../components
+    components: [example_sensor]
+
+sensor:
+  - platform: example_sensor
+    name: "Example Sensor"
+    multiplier: 2.5
+    update_interval: 10s

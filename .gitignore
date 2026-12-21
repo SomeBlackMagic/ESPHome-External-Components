@@ -1,0 +1,20 @@
+# ESPHome build output
+.esphome/
+**/.esphome/
+.pioenvs/
+.piolibdeps/
+.pio/
+
+# Secrets
+secrets.yaml
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+
+# IDE / OS
+.vscode/
+.idea/
+.DS_Store
