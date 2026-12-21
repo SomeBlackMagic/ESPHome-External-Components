@@ -6,6 +6,7 @@
 #include "esphome/components/switch/switch.h"
 #include "esphome/components/uart/uart.h"
 #include "esphome/core/component.h"
+#include "esphome/core/hal.h"
 #include "tuya_mcu_state.h"
 
 namespace esphome::tuya_ewelink_wifi_computer_power_reset_switch_usb {
@@ -38,6 +39,24 @@ class PowerOnButton : public button::Button {
   void press_action() override { parent_->write_dp(1, 1, 1); }
  private:
   TuyaUsbPro *parent_;
+};
+
+// DP 101 value 1 has caused a long Power SW hold on the tested board.
+class ResetButton : public button::Button {
+ public:
+  explicit ResetButton(TuyaUsbPro *parent) : parent_(parent) {}
+ protected:
+  void press_action() override {
+    const uint32_t now = millis();
+    if (sent_ && static_cast<uint32_t>(now - last_sent_ms_) < 20000U) return;
+    sent_ = true;
+    last_sent_ms_ = now;
+    parent_->write_dp(101, 4, 1);
+  }
+ private:
+  TuyaUsbPro *parent_;
+  bool sent_{false};
+  uint32_t last_sent_ms_{0};
 };
 
 class DpSwitch : public switch_::Switch {

@@ -56,6 +56,9 @@ tuya_ewelink_wifi_computer_power_reset_switch_usb:
     name: "PC Power Status"
   power_on:
     name: "PC Power On"
+  reset:
+    name: "Reset"
+    disabled_by_default: true  # DP 101=1 caused a long Power SW hold on the tested board.
   child_lock:
     name: "Child Lock"
     restore_mode: DISABLED
@@ -64,11 +67,13 @@ tuya_ewelink_wifi_computer_power_reset_switch_usb:
     restore_mode: DISABLED
   reset_mode:
     name: "Reset Mode"
-    mode_0: "Mode 0"
+    mode_0: "Force Reset"  # Provisional label supplied by the device owner.
     mode_1: "Mode 1"
 ```
 
 The pins `P10` / `P11` are for the BK7231N module in the tested unit. Check the wiring and logic levels of your board before flashing.
+
+The optional `reset` button sends DP 101 enum value 1 (`55 AA 00 06 00 05 65 04 00 01 01 75`) and defaults to disabled in Home Assistant. It ignores repeat presses for 20 seconds; this does not block other controls or raw UART API actions. On the tested board this frame caused a long Power SW hold, not a confirmed Reset SW pulse. Test with the real PC disconnected; the MCU's 1 → 2 report does not prove which contact operated.
 
 ### Configuration variables
 
@@ -78,10 +83,11 @@ The pins `P10` / `P11` are for the BK7231N module in the tested unit. Check the 
 | `uart_id` | ID | no | UART bus connected to the MCU. Must be 9600 baud, 8N1, with both `rx_pin` and `tx_pin` (checked at validation time). |
 | `pc_power_status` | [Binary sensor](https://esphome.io/components/binary_sensor/) | no | PC power state reported by the MCU (DP 1). Device class `power`. |
 | `power_on` | [Button](https://esphome.io/components/button/) | no | Sends a "power on" command (writes `1` to DP 1). |
+| `reset` | [Button](https://esphome.io/components/button/) | no | Writes enum `1` to DP 101. `disabled_by_default` defaults to `true`; repeat presses within 20 s are ignored. See the warning above. |
 | `child_lock` | [Switch](https://esphome.io/components/switch/) | no | Child lock (DP 40). |
 | `rf_remote_control` | [Switch](https://esphome.io/components/switch/) | no | Enables/disables the RF remote (DP 102). `inverted` is not allowed — the inversion is handled internally. |
 | `reset_mode` | [Select](https://esphome.io/components/select/) | no | Reset mode (DP 38). |
-| `reset_mode.mode_0` | string | no | Label for MCU value `0`. Default `Mode 0`. |
+| `reset_mode.mode_0` | string | no | Label for MCU value `0`. Default `Force Reset` (provisional). |
 | `reset_mode.mode_1` | string | no | Label for MCU value `1`. Default `Mode 1`. Must differ from `mode_0`. |
 
 All entities are optional; omit the ones you do not need. Each entity accepts the standard ESPHome options for its type (`name`, `id`, `icon`, `entity_category`, …). Wi-Fi, API, OTA, logger and device name stay in the board profile.
@@ -96,7 +102,7 @@ Recommended: set `restore_mode: DISABLED` on the switches so ESPHome does not wr
 | 38 | enum | `0`, `1` | `reset_mode` | report / write |
 | 40 | bool | `0` off, `1` on | `child_lock` | report / write |
 | 102 | enum | `0` **enabled**, `1` disabled | `rf_remote_control` | report / write |
-| 101 | enum | `0`–`2` | — (tracked, not exposed) | report |
+| 101 | enum | `0`–`2` | `reset` (write `1`) | report (tracked) / write `1` |
 | 7 | bool | `0`, `1` | — (tracked, not exposed) | report |
 
 ## Behavior
