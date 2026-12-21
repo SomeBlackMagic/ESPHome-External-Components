@@ -1,25 +1,44 @@
-# Tuya EWeLink Wifi Computer Power Reset Switch USB
+# Tuya / eWeLink Wi-Fi Computer Power Reset Switch (USB)
 
-Local ESPHome external component for boards connected to an MCU that implements this device's UART protocol and DP layout. It is not a generic Tuya UART component.
+ESPHome external component for the Tuya / eWeLink Wi-Fi PC power & reset switch (USB version). The device has a Wi-Fi module (BK7231N in the tested unit) that talks to a separate MCU over UART; the MCU drives the PC power/reset lines. This component replaces the Tuya cloud firmware logic with a local ESPHome implementation.
+
+> **Not a generic Tuya MCU component.** It implements only this device's UART protocol subset and DP layout. For other Tuya MCU devices use the built-in [`tuya`](https://esphome.io/components/tuya.html) component.
 
 ```mermaid
 flowchart LR
-  Y[Board YAML: UART pins and entity names] --> C[Tuya EWeLink component]
-  C <-->|9600 8N1| M[Compatible MCU]
-  C --> H[ESPHome entities]
-  D[Optional diagnostics] -. observes UART .- C
+  Y[Board YAML: UART pins and entity names] --> C[tuya_ewelink_wifi_computer_power_reset_switch_usb]
+  C <-->|UART 9600 8N1| M[Device MCU]
+  M --> PC[PC power / reset header]
+  C --> H[ESPHome entities / Home Assistant]
 ```
 
-## Minimal board-profile fragment
+## Installation
 
-Add this to a board's normal ESPHome configuration. Copy the `components` directory next to the YAML or adjust the local source path. Choose pins supported by the board and verify the actual wiring and logic levels. The pin names below are for the existing BK7231N profile.
+From GitHub:
+
+```yaml
+external_components:
+  - source: github://SomeBlackMagic/ESPHome-External-Components@master
+    components: [tuya_ewelink_wifi_computer_power_reset_switch_usb]
+```
+
+For local development point `source` at the `components` directory:
 
 ```yaml
 external_components:
   - source:
       type: local
-      path: components
+      path: ../components
     components: [tuya_ewelink_wifi_computer_power_reset_switch_usb]
+```
+
+## Configuration
+
+Full working board profile: [`examples/tuya_ewelink_wifi_computer_power_reset_switch_usb.yaml`](../../examples/tuya_ewelink_wifi_computer_power_reset_switch_usb.yaml).
+
+```yaml
+bk72xx:
+  board: generic-bk7231n-qfn32-tuya
 
 uart:
   id: mcu_uart
@@ -49,8 +68,72 @@ tuya_ewelink_wifi_computer_power_reset_switch_usb:
     mode_1: "Mode 1"
 ```
 
-Each entity is optional; omit keys the board does not expose. Device name, network availability, API, OTA and Wi-Fi stay in the board profile. If using more than one component instance, give each a separate UART; do not attach a second RX reader to the same UART.
+The pins `P10` / `P11` are for the BK7231N module in the tested unit. Check the wiring and logic levels of your board before flashing.
 
-The component owns the per-instance MCU state registry, UART framing, startup `03 / 04` synchronization and verified DP writes. It publishes only valid `07` readbacks, not inferred state from outgoing writes or ACKs. Startup sends at most three network-status notifications, never a DP write. The MCU may not produce a state burst on every notification. RF Remote Control uses DP 102 (enum): `0` is ON and `1` is OFF. The component translates both commands and reports; do not set `inverted` in the board profile. `mode_0` and `mode_1` are display labels only; they do not change the UART values, and the RESET / Force Reset mapping is not verified.
+### Configuration variables
 
-The BK7231N board profile is `ESP/tuya-usb-pro-uart-monitor-image_bk7231n.yaml`. Its diagnostics descendants keep HEX logging, test buttons, UART history and manual UART sends outside the component. If using UART debugging, leave `dummy_receiver: false`; it must observe reads by the component, not compete with it.
+| Key | Type | Required | Description |
+|-----|------|----------|-------------|
+| `id` | ID | no | Component ID. |
+| `uart_id` | ID | no | UART bus connected to the MCU. Must be 9600 baud, 8N1, with both `rx_pin` and `tx_pin` (checked at validation time). |
+| `pc_power_status` | [Binary sensor](https://esphome.io/components/binary_sensor/) | no | PC power state reported by the MCU (DP 1). Device class `power`. |
+| `power_on` | [Button](https://esphome.io/components/button/) | no | Sends a "power on" command (writes `1` to DP 1). |
+| `child_lock` | [Switch](https://esphome.io/components/switch/) | no | Child lock (DP 40). |
+| `rf_remote_control` | [Switch](https://esphome.io/components/switch/) | no | Enables/disables the RF remote (DP 102). `inverted` is not allowed — the inversion is handled internally. |
+| `reset_mode` | [Select](https://esphome.io/components/select/) | no | Reset mode (DP 38). |
+| `reset_mode.mode_0` | string | no | Label for MCU value `0`. Default `Mode 0`. |
+| `reset_mode.mode_1` | string | no | Label for MCU value `1`. Default `Mode 1`. Must differ from `mode_0`. |
+
+All entities are optional; omit the ones you do not need. Each entity accepts the standard ESPHome options for its type (`name`, `id`, `icon`, `entity_category`, …). Wi-Fi, API, OTA, logger and device name stay in the board profile.
+
+Recommended: set `restore_mode: DISABLED` on the switches so ESPHome does not write a restored state to the MCU on boot — the actual state is read back from the MCU instead.
+
+## Data points
+
+| DP | Type | Values | Entity | Direction |
+|----|------|--------|--------|-----------|
+| 1 | bool | `0` off, `1` on | `pc_power_status`, `power_on` | report / write `1` |
+| 38 | enum | `0`, `1` | `reset_mode` | report / write |
+| 40 | bool | `0` off, `1` on | `child_lock` | report / write |
+| 102 | enum | `0` **enabled**, `1` disabled | `rf_remote_control` | report / write |
+| 101 | enum | `0`–`2` | — (tracked, not exposed) | report |
+| 7 | bool | `0`, `1` | — (tracked, not exposed) | report |
+
+## Behavior
+
+- **State comes only from the MCU.** Entities are published only from valid `0x07` status reports (checksum verified, whole TLV sequence validated). Outgoing writes and ACKs never change entity state — if the MCU ignores a command, the entity keeps its previous state.
+- **Startup sync.** 500 ms after boot the component sends a network-status notification (command `0x03`, status `0x04`) and repeats it every 2 s, at most 3 times, until DP 1, 38, 40 and 102 have all been reported. No DP writes are sent during startup. The MCU does not always answer with a full state burst; missing DPs are logged as warnings.
+- **Writes** use command `0x06` with a single DP.
+- **RF remote inversion.** DP 102 uses `0` = ON, `1` = OFF; the component translates both directions.
+- **Reset mode labels** (`mode_0` / `mode_1`) are display names only; they do not change the values sent over UART. The mapping between the values and the device's "RESET" / "Force Reset" modes has **not been verified**.
+
+## Limitations
+
+- One component instance per UART. Multiple instances (`MULTI_CONF`) are supported, but each needs its own UART.
+- Do not attach a second reader to the same UART. If you use `uart.debug`, keep `dummy_receiver: false` so the debugger observes the component's reads instead of competing with them.
+- Only the DPs listed above are handled; other MCU commands (heartbeat, product info, OTA, etc.) are ignored.
+
+## Troubleshooting
+
+Log tag: `tuya_usb_pro`.
+
+- `MCU startup sync complete (DP 1, 38, 40, 102)` — all controls received their initial state.
+- `MCU startup sync: no report for DP N` — the MCU did not report that DP during startup. The entity stays unknown until the MCU reports it (e.g. after a button press on the device or a state change).
+
+To inspect raw traffic, add UART debugging to the board profile:
+
+```yaml
+uart:
+  # ...
+  debug:
+    direction: BOTH
+    dummy_receiver: false
+```
+
+## Files
+
+| File | Purpose |
+|------|---------|
+| `__init__.py` | Config schema, UART validation and code generation. |
+| `tuya_usb_pro.h` / `.cpp` | Component, entity classes, startup sync and DP writes. |
+| `tuya_mcu_state.h` | Frame parser, `0x07` report decoder and DP state registry (no ESPHome dependencies). |
