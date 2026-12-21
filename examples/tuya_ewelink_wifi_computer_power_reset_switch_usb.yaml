@@ -7,6 +7,11 @@ bk72xx:
 
 logger:
 
+wifi:
+  ssid: "tuya_wifi_computer_switch_usb"
+  password: "tuya_wifi_computer_switch_usb"
+
+
 external_components:
   # Local path for development. To use from GitHub instead:
   # - source: github://SomeBlackMagic/ESPHome-External-Components@master
