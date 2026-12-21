@@ -1,6 +1,6 @@
 # Board profile for Tuya EWeLink Wifi Computer Power Reset Switch USB.
 esphome:
-  name: tuya_ewelink_wifi_computer_power_reset_switch_usb
+  name: tuya_wifi_computer_switch_usb
 
 bk72xx:
   board: generic-bk7231n-qfn32-tuya
