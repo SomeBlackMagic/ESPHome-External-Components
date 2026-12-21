@@ -1,0 +1,56 @@
+# Board profile for Tuya EWeLink Wifi Computer Power Reset Switch USB.
+esphome:
+  name: tuya_ewelink_wifi_computer_power_reset_switch_usb
+
+bk72xx:
+  board: generic-bk7231n-qfn32-tuya
+
+logger:
+
+external_components:
+  # Local path for development. To use from GitHub instead:
+  # - source: github://SomeBlackMagic/ESPHome-External-Components@master
+  #   components: [example_sensor]
+  - source:
+      type: local
+      path: ../components
+    components: [tuya_ewelink_wifi_computer_power_reset_switch_usb]
+
+uart:
+  id: mcu_uart
+  rx_pin: P10
+  tx_pin: P11
+  baud_rate: 9600
+  data_bits: 8
+  parity: NONE
+  stop_bits: 1
+  rx_buffer_size: 512
+
+tuya_ewelink_wifi_computer_power_reset_switch_usb:
+  uart_id: mcu_uart
+  pc_power_status:
+    name: "PC Power Status"
+    id: pc_power_status
+  power_on:
+    name: "PC Power On"
+    id: power_on_dp1
+  child_lock:
+    name: "Child Lock"
+    id: child_lock
+    restore_mode: DISABLED
+  rf_remote_control:
+    name: "RF Remote Control"
+    id: rf_remote_control
+    restore_mode: DISABLED
+  reset_mode:
+    name: "Reset Mode"
+    id: reset_mode
+    # RESET / Force Reset: wire-value mapping has not been verified.
+    mode_0: "Mode 0"
+    mode_1: "Mode 1"
+
+binary_sensor:
+  - platform: status
+    name: "Device Online"
+    id: device_online
+    entity_category: diagnostic
