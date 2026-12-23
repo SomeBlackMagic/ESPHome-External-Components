@@ -15,6 +15,7 @@ jobs:
       matrix:
         file:
           - examples/tuya_ewelink_wifi_computer_power_reset_switch_usb.yaml
+          - examples/ht2000.yaml
     steps:
       - uses: actions/checkout@v4
 

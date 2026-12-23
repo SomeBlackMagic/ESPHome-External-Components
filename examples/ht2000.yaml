@@ -1,0 +1,288 @@
+# HT2000 CO2 / temperature / humidity meter (SLAB HT2000, 10C4:82CD; also sold as HTI HT-501 etc.)
+# on an ESP32-S3 USB host port (tested with Waveshare ESP32-S3-Zero).
+# Exercises every option of the ht2000 component: readings, diagnostics, Set Time and Set Param.
+esphome:
+  name: ht2000-example
+
+esp32:
+  variant: esp32s3
+  flash_size: 4MB
+  framework:
+    type: esp-idf
+
+# The USB port is taken by the host; logs go to UART0 (GPIO43 TX / GPIO44 RX) or over WiFi.
+logger:
+  level: DEBUG
+  hardware_uart: UART0
+  baud_rate: 115200
+
+wifi:
+  ssid: "ht2000-example"
+  password: "ht2000-example"
+
+api:
+
+ota:
+  - platform: esphome
+
+external_components:
+  # Local path for development. To use from GitHub instead:
+  # - source: github://SomeBlackMagic/ESPHome-External-Components@master
+  #   components: [ht2000]
+  - source:
+      type: local
+      path: ../components
+    components: [ht2000]
+
+usb_host:
+  # Required: 8-byte setup packet + 61-byte report do not fit the default 64.
+  max_packet_size: 128
+
+# Clock source for Set Time / Set Param (time zone comes from Home Assistant).
+time:
+  - platform: homeassistant
+    id: ha_time
+
+ht2000:
+  id: ht2000_usb
+  update_interval: 5s
+  time_id: ha_time
+  # Measurements
+  temperature:
+    name: Temperature
+  humidity:
+    name: Humidity
+  co2:
+    name: CO2
+  # Diagnostics from the status report (published on change)
+  temperature_alarm_low:
+    name: Temperature alarm low
+  temperature_alarm_high:
+    name: Temperature alarm high
+  humidity_alarm_low:
+    name: Humidity alarm low
+  humidity_alarm_high:
+    name: Humidity alarm high
+  co2_alarm:
+    name: CO2 alarm
+  record_count:
+    name: Record count
+  device_clock:
+    name: Device clock
+  recording:
+    name: Recording
+  fahrenheit_display:
+    name: Fahrenheit display
+  # Parameter blocks read on connect and logged as hex
+  dump_reports: [6, 7]
+
+button:
+  - platform: template
+    name: Request data
+    icon: mdi:refresh
+    on_press:
+      - lambda: id(ht2000_usb)->update();
+  - platform: template
+    name: Dump parameter blocks
+    icon: mdi:file-search-outline
+    entity_category: diagnostic
+    on_press:
+      - lambda: id(ht2000_usb)->dump_reports();
+  # Set Time: UTC + HA time zone; refused while the meter is recording.
+  - platform: template
+    name: Sync meter clock
+    icon: mdi:clock-check-outline
+    entity_category: config
+    on_press:
+      - lambda: id(ht2000_usb)->sync_time();
+  # Set Param: writes all staged settings at once. ERASES THE METER LOG.
+  - platform: template
+    name: Apply meter settings
+    icon: mdi:content-save-cog
+    entity_category: config
+    on_press:
+      - lambda: id(ht2000_usb)->apply_settings();
+  - platform: template
+    name: Discard meter settings
+    icon: mdi:undo
+    entity_category: config
+    on_press:
+      - lambda: id(ht2000_usb)->discard_settings();
+
+sensor:
+  - platform: template
+    name: Pending meter settings
+    icon: mdi:playlist-edit
+    entity_category: diagnostic
+    accuracy_decimals: 0
+    update_interval: 2s
+    lambda: return id(ht2000_usb)->staged_count();
+
+# Meter settings: changes are only staged until "Apply meter settings".
+number:
+  - platform: template
+    name: CO2 alarm threshold
+    icon: mdi:molecule-co2
+    entity_category: config
+    unit_of_measurement: ppm
+    mode: box
+    min_value: 100
+    max_value: 9999
+    step: 100
+    update_interval: 5s
+    lambda: return id(ht2000_usb)->get_param(ht2000::PARAM_CO2_ALARM);
+    set_action:
+      - lambda: id(ht2000_usb)->set_param(ht2000::PARAM_CO2_ALARM, x);
+  - platform: template
+    name: Temperature alarm low threshold
+    icon: mdi:thermometer-low
+    entity_category: config
+    unit_of_measurement: °C
+    mode: box
+    min_value: -10
+    max_value: 70
+    step: 1
+    update_interval: 5s
+    lambda: return id(ht2000_usb)->get_param(ht2000::PARAM_TEMPERATURE_ALARM_LOW);
+    set_action:
+      - lambda: id(ht2000_usb)->set_param(ht2000::PARAM_TEMPERATURE_ALARM_LOW, x);
+  - platform: template
+    name: Temperature alarm high threshold
+    icon: mdi:thermometer-high
+    entity_category: config
+    unit_of_measurement: °C
+    mode: box
+    min_value: -10
+    max_value: 70
+    step: 1
+    update_interval: 5s
+    lambda: return id(ht2000_usb)->get_param(ht2000::PARAM_TEMPERATURE_ALARM_HIGH);
+    set_action:
+      - lambda: id(ht2000_usb)->set_param(ht2000::PARAM_TEMPERATURE_ALARM_HIGH, x);
+  - platform: template
+    name: Humidity alarm low threshold
+    icon: mdi:water-minus
+    entity_category: config
+    unit_of_measurement: "%"
+    mode: box
+    min_value: 0
+    max_value: 100
+    step: 1
+    update_interval: 5s
+    lambda: return id(ht2000_usb)->get_param(ht2000::PARAM_HUMIDITY_ALARM_LOW);
+    set_action:
+      - lambda: id(ht2000_usb)->set_param(ht2000::PARAM_HUMIDITY_ALARM_LOW, x);
+  - platform: template
+    name: Humidity alarm high threshold
+    icon: mdi:water-plus
+    entity_category: config
+    unit_of_measurement: "%"
+    mode: box
+    min_value: 0
+    max_value: 100
+    step: 1
+    update_interval: 5s
+    lambda: return id(ht2000_usb)->get_param(ht2000::PARAM_HUMIDITY_ALARM_HIGH);
+    set_action:
+      - lambda: id(ht2000_usb)->set_param(ht2000::PARAM_HUMIDITY_ALARM_HIGH, x);
+  - platform: template
+    name: Log interval
+    icon: mdi:timer-outline
+    entity_category: config
+    mode: box
+    min_value: 1
+    max_value: 255
+    step: 1
+    update_interval: 5s
+    lambda: return id(ht2000_usb)->get_param(ht2000::PARAM_LOG_INTERVAL);
+    set_action:
+      - lambda: id(ht2000_usb)->set_param(ht2000::PARAM_LOG_INTERVAL, x);
+
+select:
+  - platform: template
+    name: Log interval unit
+    icon: mdi:timer-cog-outline
+    entity_category: config
+    options: ["sec", "min", "hour"]
+    update_interval: 5s
+    lambda: |-
+      static const char *const OPTS[] = {"sec", "min", "hour"};
+      auto v = id(ht2000_usb)->get_param(ht2000::PARAM_LOG_INTERVAL_UNIT);
+      if (!v.has_value() || *v < 0 || *v > 2) return {};
+      return std::string(OPTS[(int) *v]);
+    set_action:
+      - lambda: |-
+          int i = x == "sec" ? 0 : x == "min" ? 1 : 2;
+          id(ht2000_usb)->set_param(ht2000::PARAM_LOG_INTERVAL_UNIT, i);
+  - platform: template
+    name: Log size
+    icon: mdi:database-cog
+    entity_category: config
+    options: ["20", "50", "100", "200", "500", "1000", "2000", "5000", "10000", "12700"]
+    update_interval: 5s
+    lambda: |-
+      auto v = id(ht2000_usb)->get_param(ht2000::PARAM_LOG_SIZE);
+      if (!v.has_value()) return {};
+      return to_string((int) *v);
+    set_action:
+      - lambda: id(ht2000_usb)->set_param(ht2000::PARAM_LOG_SIZE, atoi(x.c_str()));
+  - platform: template
+    name: Log start
+    icon: mdi:record-rec
+    entity_category: config
+    options: ["REC key", "Immediately"]
+    update_interval: 5s
+    lambda: |-
+      auto v = id(ht2000_usb)->get_param(ht2000::PARAM_START_IMMEDIATELY);
+      if (!v.has_value()) return {};
+      return std::string(*v ? "Immediately" : "REC key");
+    set_action:
+      - lambda: id(ht2000_usb)->set_param(ht2000::PARAM_START_IMMEDIATELY, x == "Immediately");
+  - platform: template
+    name: Display temperature unit
+    icon: mdi:temperature-celsius
+    entity_category: config
+    options: ["°C", "°F"]
+    update_interval: 5s
+    lambda: |-
+      auto v = id(ht2000_usb)->get_param(ht2000::PARAM_FAHRENHEIT);
+      if (!v.has_value()) return {};
+      return std::string(*v ? "°F" : "°C");
+    set_action:
+      - lambda: id(ht2000_usb)->set_param(ht2000::PARAM_FAHRENHEIT, x == "°F");
+  - platform: template
+    name: Record LED
+    icon: mdi:led-on
+    entity_category: config
+    options: ["Off", "Testing", "Every 5s", "Every 10s", "Every 20s", "Every 30s", "Every 60s"]
+    update_interval: 5s
+    lambda: |-
+      auto v = id(ht2000_usb)->get_param(ht2000::PARAM_RECORD_LED);
+      if (!v.has_value()) return {};
+      int n = (int) *v;
+      if (n == 0) return std::string("Off");
+      if (n == 1) return std::string("Testing");
+      return "Every " + to_string(n) + "s";
+    set_action:
+      - lambda: |-
+          int n = x == "Off" ? 0 : x == "Testing" ? 1 : atoi(x.c_str() + 6);
+          id(ht2000_usb)->set_param(ht2000::PARAM_RECORD_LED, n);
+  - platform: template
+    name: Alarm LED
+    icon: mdi:alarm-light-outline
+    entity_category: config
+    options: ["Off", "Slow flash", "Fast flash"]
+    update_interval: 5s
+    lambda: |-
+      static const char *const OPTS[] = {"Off", "Slow flash", "Fast flash"};
+      auto v = id(ht2000_usb)->get_param(ht2000::PARAM_ALARM_LED);
+      if (!v.has_value() || *v < 0 || *v > 2) return {};
+      return std::string(OPTS[(int) *v]);
+    set_action:
+      - lambda: |-
+          int i = x == "Off" ? 0 : x == "Slow flash" ? 1 : 2;
+          id(ht2000_usb)->set_param(ht2000::PARAM_ALARM_LED, i);
+
+binary_sensor:
+  - platform: status
+    name: Status
